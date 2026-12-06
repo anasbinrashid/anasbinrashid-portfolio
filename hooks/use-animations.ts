@@ -1,125 +1,121 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-// Scroll-triggered reveal animation
-export function useScrollReveal(threshold = 0.15) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [isVisible, setIsVisible] = useState(false);
+/** Tracks the user's `prefers-reduced-motion` setting. */
+export function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(false);
 
   useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduced(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  return reduced;
+}
+
+/** True when the primary input can hover precisely (i.e. not a touch screen). */
+function canHover() {
+  return typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
+/** Calls `onVisible` once, the first time the element enters the viewport. */
+function useOnceVisible<T extends HTMLElement>(threshold: number, onVisible: () => void) {
+  const ref = useRef<T | null>(null);
+  const callback = useRef(onVisible);
+  callback.current = onVisible;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      callback.current();
+      return;
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setIsVisible(true);
+          callback.current();
+          observer.disconnect();
         }
       },
       { threshold }
     );
-
-    const el = ref.current;
-    if (el) observer.observe(el);
-    return () => {
-      if (el) observer.unobserve(el);
-    };
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [threshold]);
 
+  return ref;
+}
+
+/** Reveal an element once it scrolls into view. */
+export function useScrollReveal<T extends HTMLElement = HTMLDivElement>(threshold = 0.15) {
+  const [isVisible, setIsVisible] = useState(false);
+  const ref = useOnceVisible<T>(threshold, () => setIsVisible(true));
   return { ref, isVisible };
 }
 
-// Stagger children animation
+/** Reveal `itemCount` children one after another once the container is in view. */
 export function useStaggerReveal<T extends HTMLElement = HTMLDivElement>(
   itemCount: number,
   threshold = 0.1,
   staggerMs = 80
 ) {
-  const ref = useRef<T | null>(null);
-  const [visibleItems, setVisibleItems] = useState<boolean[]>(
-    new Array(itemCount).fill(false)
-  );
+  const [revealed, setRevealed] = useState(0);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const ref = useOnceVisible<T>(threshold, () => {
+    for (let i = 0; i < itemCount; i++) {
+      timers.current.push(setTimeout(() => setRevealed((n) => Math.max(n, i + 1)), i * staggerMs));
+    }
+  });
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          for (let i = 0; i < itemCount; i++) {
-            setTimeout(() => {
-              setVisibleItems((prev) => {
-                const next = [...prev];
-                next[i] = true;
-                return next;
-              });
-            }, i * staggerMs);
-          }
-        }
-      },
-      { threshold }
-    );
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
 
-    const el = ref.current;
-    if (el) observer.observe(el);
-    return () => {
-      if (el) observer.unobserve(el);
-    };
-  }, [itemCount, threshold, staggerMs]);
-
+  const visibleItems = Array.from({ length: itemCount }, (_, i) => i < revealed);
   return { ref, visibleItems };
 }
 
-// Animated counter
-export function useCountUp(end: number, duration = 2000, startOnVisible = true) {
+/** Animate a number from 0 to `end` once the element is visible. */
+export function useCountUp<T extends HTMLElement = HTMLDivElement>(end: number, duration = 1500) {
   const [count, setCount] = useState(0);
-  const [hasStarted, setHasStarted] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [started, setStarted] = useState(false);
+  const reduced = usePrefersReducedMotion();
+  const ref = useOnceVisible<T>(0.5, () => setStarted(true));
 
   useEffect(() => {
-    if (!startOnVisible) {
-      setHasStarted(true);
+    if (!started) return;
+    if (reduced) {
+      setCount(end);
       return;
     }
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !hasStarted) {
-          setHasStarted(true);
-        }
-      },
-      { threshold: 0.5 }
-    );
-
-    const el = ref.current;
-    if (el) observer.observe(el);
-    return () => {
-      if (el) observer.unobserve(el);
-    };
-  }, [startOnVisible, hasStarted]);
-
-  useEffect(() => {
-    if (!hasStarted) return;
-    let startTime: number;
-    let animationFrame: number;
-
+    let startTime: number | undefined;
+    let frame: number;
     const animate = (timestamp: number) => {
-      if (!startTime) startTime = timestamp;
+      if (startTime === undefined) startTime = timestamp;
       const progress = Math.min((timestamp - startTime) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic
-      setCount(Math.floor(eased * end));
-      if (progress < 1) {
-        animationFrame = requestAnimationFrame(animate);
-      }
+      setCount(eased * end);
+      if (progress < 1) frame = requestAnimationFrame(animate);
     };
-
-    animationFrame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animationFrame);
-  }, [hasStarted, end, duration]);
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [started, end, duration, reduced]);
 
   return { count, ref };
 }
 
-// Mouse tracking for 3D tilt
-export function useTilt(intensity = 15) {
-  const ref = useRef<HTMLDivElement>(null);
+/** Subtle 3D tilt that follows the cursor (disabled on touch and reduced motion). */
+export function useTilt<T extends HTMLElement = HTMLDivElement>(intensity = 15) {
+  const ref = useRef<T | null>(null);
   const [transform, setTransform] = useState("");
+  const reduced = usePrefersReducedMotion();
 
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
@@ -128,102 +124,101 @@ export function useTilt(intensity = 15) {
       const rect = el.getBoundingClientRect();
       const x = (e.clientX - rect.left) / rect.width - 0.5;
       const y = (e.clientY - rect.top) / rect.height - 0.5;
-      setTransform(
-        `perspective(1000px) rotateY(${x * intensity}deg) rotateX(${-y * intensity}deg)`
-      );
+      setTransform(`perspective(1000px) rotateY(${x * intensity}deg) rotateX(${-y * intensity}deg)`);
     },
     [intensity]
   );
 
-  const handleMouseLeave = useCallback(() => {
-    setTransform("perspective(1000px) rotateY(0deg) rotateX(0deg)");
-  }, []);
+  const handleMouseLeave = useCallback(() => setTransform(""), []);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || reduced || !canHover()) return;
     el.addEventListener("mousemove", handleMouseMove);
     el.addEventListener("mouseleave", handleMouseLeave);
     return () => {
       el.removeEventListener("mousemove", handleMouseMove);
       el.removeEventListener("mouseleave", handleMouseLeave);
     };
-  }, [handleMouseMove, handleMouseLeave]);
+  }, [handleMouseMove, handleMouseLeave, reduced]);
 
   return { ref, transform };
 }
 
-// Typing effect
+/**
+ * Typewriter that cycles through `texts`.
+ * Keyed on the joined text so callers can pass an inline array without
+ * restarting the timers on every parent re-render.
+ */
 export function useTypingEffect(texts: string[], typingSpeed = 80, deletingSpeed = 40, pauseMs = 2000) {
-  const [displayText, setDisplayText] = useState("");
-  const [textIndex, setTextIndex] = useState(0);
-  const [charIndex, setCharIndex] = useState(0);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const key = texts.join("\u0000");
+  const [text, setText] = useState("");
+  const [index, setIndex] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+  const reduced = usePrefersReducedMotion();
 
   useEffect(() => {
-    const current = texts[textIndex];
+    const items = key.split("\u0000");
+    const full = items[index % items.length];
+    let delay: number;
+    let step: () => void;
 
-    const timeout = setTimeout(
-      () => {
-        if (!isDeleting) {
-          setDisplayText(current.substring(0, charIndex + 1));
-          setCharIndex((prev) => prev + 1);
-          if (charIndex + 1 === current.length) {
-            setTimeout(() => setIsDeleting(true), pauseMs);
-          }
-        } else {
-          setDisplayText(current.substring(0, charIndex - 1));
-          setCharIndex((prev) => prev - 1);
-          if (charIndex <= 1) {
-            setIsDeleting(false);
-            setTextIndex((prev) => (prev + 1) % texts.length);
-            setCharIndex(0);
-          }
-        }
-      },
-      isDeleting ? deletingSpeed : typingSpeed
-    );
+    if (!deleting && text.length < full.length) {
+      delay = typingSpeed;
+      step = () => setText(full.slice(0, text.length + 1));
+    } else if (!deleting) {
+      delay = pauseMs;
+      step = () => setDeleting(true);
+    } else if (text.length > 0) {
+      delay = deletingSpeed;
+      step = () => setText(full.slice(0, text.length - 1));
+    } else {
+      delay = typingSpeed;
+      step = () => {
+        setDeleting(false);
+        setIndex((i) => (i + 1) % items.length);
+      };
+    }
 
+    if (reduced) return;
+    const timeout = setTimeout(step, delay);
     return () => clearTimeout(timeout);
-  }, [charIndex, isDeleting, textIndex, texts, typingSpeed, deletingSpeed, pauseMs]);
+  }, [key, text, index, deleting, typingSpeed, deletingSpeed, pauseMs, reduced]);
 
-  return displayText;
+  return reduced ? key.split("\u0000")[0] : text;
 }
 
-// Magnetic hover effect
-export function useMagnetic(strength = 0.3) {
-  const ref = useRef<HTMLDivElement>(null);
+/** Element drifts toward the cursor while hovered (disabled on touch and reduced motion). */
+export function useMagnetic<T extends HTMLElement = HTMLDivElement>(strength = 0.3) {
+  const ref = useRef<T | null>(null);
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const reduced = usePrefersReducedMotion();
 
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
       const el = ref.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const centerY = rect.top + rect.height / 2;
       setPosition({
-        x: (e.clientX - centerX) * strength,
-        y: (e.clientY - centerY) * strength,
+        x: (e.clientX - (rect.left + rect.width / 2)) * strength,
+        y: (e.clientY - (rect.top + rect.height / 2)) * strength,
       });
     },
     [strength]
   );
 
-  const handleMouseLeave = useCallback(() => {
-    setPosition({ x: 0, y: 0 });
-  }, []);
+  const handleMouseLeave = useCallback(() => setPosition({ x: 0, y: 0 }), []);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || reduced || !canHover()) return;
     el.addEventListener("mousemove", handleMouseMove);
     el.addEventListener("mouseleave", handleMouseLeave);
     return () => {
       el.removeEventListener("mousemove", handleMouseMove);
       el.removeEventListener("mouseleave", handleMouseLeave);
     };
-  }, [handleMouseMove, handleMouseLeave]);
+  }, [handleMouseMove, handleMouseLeave, reduced]);
 
   return { ref, position };
 }
