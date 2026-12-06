@@ -11,35 +11,49 @@ interface Node {
   opacity: number;
 }
 
+const COLOR = "94, 234, 212";
+const CONNECTION_DISTANCE = 150;
+const MOUSE_RADIUS = 200;
+const MAX_NODES = 80;
+/** Max resting speed (px/frame); initial velocities are within this. */
+const BASE_SPEED = 0.36;
+/** One node per this many CSS px² of viewport, capped at MAX_NODES. */
+const AREA_PER_NODE = 16000;
+
 export function NeuralBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let animationId: number;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const nodes: Node[] = [];
+    let width = 0;
+    let height = 0;
+    let frame = 0;
+    let running = false;
     let mouseX = -1000;
     let mouseY = -1000;
-    const nodes: Node[] = [];
-    const CONNECTION_DISTANCE = 150;
-    const MOUSE_RADIUS = 200;
-    const NODE_COUNT = 80;
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
+    const setup = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const initNodes = () => {
+      const count = Math.min(MAX_NODES, Math.round((width * height) / AREA_PER_NODE));
       nodes.length = 0;
-      for (let i = 0; i < NODE_COUNT; i++) {
+      for (let i = 0; i < count; i++) {
         nodes.push({
-          x: Math.random() * canvas.width,
-          y: Math.random() * canvas.height,
+          x: Math.random() * width,
+          y: Math.random() * height,
           vx: (Math.random() - 0.5) * 0.5,
           vy: (Math.random() - 0.5) * 0.5,
           radius: Math.random() * 2 + 1,
@@ -48,110 +62,121 @@ export function NeuralBackground() {
       }
     };
 
-    const animate = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const draw = (move: boolean) => {
+      ctx.clearRect(0, 0, width, height);
 
-      // Update and draw nodes
       for (const node of nodes) {
-        node.x += node.vx;
-        node.y += node.vy;
+        if (move) {
+          node.x += node.vx;
+          node.y += node.vy;
+          if (node.x < 0 || node.x > width) node.vx *= -1;
+          if (node.y < 0 || node.y > height) node.vy *= -1;
 
-        // Bounce off edges
-        if (node.x < 0 || node.x > canvas.width) node.vx *= -1;
-        if (node.y < 0 || node.y > canvas.height) node.vy *= -1;
-
-        // Mouse interaction - gentle push
-        const dx = node.x - mouseX;
-        const dy = node.y - mouseY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < MOUSE_RADIUS && dist > 0) {
-          const force = (MOUSE_RADIUS - dist) / MOUSE_RADIUS;
-          node.vx += (dx / dist) * force * 0.02;
-          node.vy += (dy / dist) * force * 0.02;
+          const dx = node.x - mouseX;
+          const dy = node.y - mouseY;
+          const dist = Math.hypot(dx, dy);
+          if (dist < MOUSE_RADIUS && dist > 0) {
+            const force = (MOUSE_RADIUS - dist) / MOUSE_RADIUS;
+            node.vx += (dx / dist) * force * 0.02;
+            node.vy += (dy / dist) * force * 0.02;
+          }
+          // Only damp the extra speed the cursor adds, so the field keeps drifting forever
+          // (damping every frame unconditionally freezes all nodes within about a minute).
+          if (Math.hypot(node.vx, node.vy) > BASE_SPEED) {
+            node.vx *= 0.98;
+            node.vy *= 0.98;
+          }
         }
 
-        // Dampen velocity
-        node.vx *= 0.999;
-        node.vy *= 0.999;
-
-        // Draw node
         ctx.beginPath();
         ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(94, 234, 212, ${node.opacity})`;
+        ctx.fillStyle = `rgba(${COLOR}, ${node.opacity})`;
         ctx.fill();
       }
 
-      // Draw connections
+      ctx.lineWidth = 0.5;
+      const maxSq = CONNECTION_DISTANCE * CONNECTION_DISTANCE;
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
           const dx = nodes[i].x - nodes[j].x;
           const dy = nodes[i].y - nodes[j].y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < CONNECTION_DISTANCE) {
-            const opacity = (1 - dist / CONNECTION_DISTANCE) * 0.15;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < maxSq) {
             ctx.beginPath();
             ctx.moveTo(nodes[i].x, nodes[i].y);
             ctx.lineTo(nodes[j].x, nodes[j].y);
-            ctx.strokeStyle = `rgba(94, 234, 212, ${opacity})`;
-            ctx.lineWidth = 0.5;
+            ctx.strokeStyle = `rgba(${COLOR}, ${(1 - Math.sqrt(distSq) / CONNECTION_DISTANCE) * 0.15})`;
             ctx.stroke();
           }
         }
       }
 
-      // Draw mouse connections
-      for (const node of nodes) {
-        const dx = node.x - mouseX;
-        const dy = node.y - mouseY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < MOUSE_RADIUS) {
-          const opacity = (1 - dist / MOUSE_RADIUS) * 0.3;
-          ctx.beginPath();
-          ctx.moveTo(node.x, node.y);
-          ctx.lineTo(mouseX, mouseY);
-          ctx.strokeStyle = `rgba(94, 234, 212, ${opacity})`;
-          ctx.lineWidth = 0.8;
-          ctx.stroke();
+      if (move) {
+        ctx.lineWidth = 0.8;
+        for (const node of nodes) {
+          const dist = Math.hypot(node.x - mouseX, node.y - mouseY);
+          if (dist < MOUSE_RADIUS) {
+            ctx.beginPath();
+            ctx.moveTo(node.x, node.y);
+            ctx.lineTo(mouseX, mouseY);
+            ctx.strokeStyle = `rgba(${COLOR}, ${(1 - dist / MOUSE_RADIUS) * 0.3})`;
+            ctx.stroke();
+          }
         }
       }
-
-      animationId = requestAnimationFrame(animate);
     };
 
-    const handleMouseMove = (e: MouseEvent) => {
+    const loop = () => {
+      draw(true);
+      frame = requestAnimationFrame(loop);
+    };
+
+    const start = () => {
+      if (running || reducedMotion) return;
+      running = true;
+      frame = requestAnimationFrame(loop);
+    };
+
+    const stop = () => {
+      running = false;
+      cancelAnimationFrame(frame);
+    };
+
+    const onResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        setup();
+        if (reducedMotion) draw(false);
+      }, 150);
+    };
+    const onPointerMove = (e: PointerEvent) => {
       mouseX = e.clientX;
       mouseY = e.clientY;
     };
-
-    const handleMouseLeave = () => {
+    const onPointerLeave = () => {
       mouseX = -1000;
       mouseY = -1000;
     };
+    const onVisibility = () => (document.hidden ? stop() : start());
 
-    resize();
-    initNodes();
-    animate();
+    setup();
+    if (reducedMotion) draw(false);
+    else start();
 
-    window.addEventListener("resize", () => {
-      resize();
-      initNodes();
-    });
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseleave", handleMouseLeave);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onPointerLeave);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      cancelAnimationFrame(animationId);
-      window.removeEventListener("resize", resize);
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseleave", handleMouseLeave);
+      stop();
+      clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointermove", onPointerMove);
+      document.documentElement.removeEventListener("pointerleave", onPointerLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
-  return (
-    <canvas
-      ref={canvasRef}
-      className="fixed inset-0 pointer-events-none z-0"
-      aria-hidden="true"
-    />
-  );
+  return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-0" aria-hidden="true" />;
 }

@@ -15,30 +15,30 @@ interface CodeDrop {
 const CODE_CHARS = "01{}[]<>/=+*&|!?#@$%^~;:.,abcdefghijklmnopqrstuvwxyz";
 
 export function CodeRain() {
+  // Generated after mount so server and client markup match (Math.random).
   const [drops, setDrops] = useState<CodeDrop[]>([]);
 
   useEffect(() => {
-    const generated: CodeDrop[] = [];
-    for (let i = 0; i < 40; i++) {
-      generated.push({
-        id: i,
+    const count = window.innerWidth < 768 ? 20 : 40;
+    setDrops(
+      Array.from({ length: count }, (_, id) => ({
+        id,
         x: Math.random() * 100,
-        delay: Math.random() * 20,
+        delay: -Math.random() * 20, // negative delay: start mid-fall instead of all at the top
         duration: 8 + Math.random() * 15,
         char: CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)],
         opacity: 0.03 + Math.random() * 0.08,
         fontSize: 10 + Math.random() * 6,
-      });
-    }
-    setDrops(generated);
+      }))
+    );
   }, []);
 
   return (
-    <div className="fixed inset-0 overflow-hidden pointer-events-none z-0" aria-hidden="true">
+    <div className="fixed inset-0 overflow-hidden pointer-events-none z-0 motion-reduce:hidden" aria-hidden="true">
       {drops.map((drop) => (
         <span
           key={drop.id}
-          className="absolute font-mono text-primary animate-code-fall"
+          className="absolute top-0 font-mono text-primary animate-code-fall"
           style={{
             left: `${drop.x}%`,
             animationDelay: `${drop.delay}s`,
