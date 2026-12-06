@@ -1,94 +1,77 @@
 "use client";
 
-import { Award, GraduationCap, Code2, Braces } from "lucide-react";
-import { useScrollReveal, useCountUp, useStaggerReveal } from "@/hooks/use-animations";
+import { Award, Code2, GraduationCap } from "lucide-react";
+import { useCountUp, useScrollReveal, useStaggerReveal } from "@/hooks/use-animations";
+import { PUBLIC_REPO_COUNT, profile, specializations } from "@/lib/data";
+import { SectionHeading } from "@/components/section-heading";
 
-const specializations = [
-  "Generative AI & NLP",
-  "Parallel Computing",
-  "Android Development",
-  "Machine Learning",
-  "Data Engineering",
-  "Compiler Design",
-];
+const cardBase =
+  "group bg-card border border-border rounded-lg p-6 transition-all duration-500 hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-1";
 
 export function About() {
-  const heading = useScrollReveal();
   const content = useScrollReveal(0.1);
   const cards = useStaggerReveal(3, 0.1, 150);
-  const projectCount = useCountUp(15, 1500);
-  const cgpa = useCountUp(372, 1500);
+  const repoCount = useCountUp(PUBLIC_REPO_COUNT, 1500);
+  const cgpa = useCountUp(3.76, 1500);
+
+  const shown = (i: number) => (cards.visibleItems[i] ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8");
 
   return (
     <section id="about" className="py-24 px-6 lg:px-0 relative z-10">
       <div className="max-w-4xl mx-auto">
-        {/* Code-style comment before heading */}
-        <div ref={heading.ref}>
-          <p className={`text-muted-foreground/30 font-mono text-xs mb-2 transition-all duration-500 ${
-            heading.isVisible ? "opacity-100" : "opacity-0"
-          }`}>
-            {"// section: about"}
-          </p>
-          <h2
-            className={`flex items-center gap-4 text-2xl md:text-3xl font-bold text-foreground mb-12 transition-all duration-700 ${
-              heading.isVisible
-                ? "opacity-100 translate-x-0"
-                : "opacity-0 -translate-x-8"
-            }`}
-          >
-            <span className="text-primary font-mono text-xl">01.</span>
-            About Me
-            <span
-              className={`h-px bg-border flex-1 ml-4 transition-all duration-1000 delay-300 ${
-                heading.isVisible ? "scale-x-100" : "scale-x-0"
-              } origin-left`}
-            />
-          </h2>
-        </div>
+        <SectionHeading index="01" title="About Me" comment="about" />
 
         <div className="grid md:grid-cols-3 gap-8">
           <div ref={content.ref} className="md:col-span-2">
             <div
               className={`space-y-4 text-muted-foreground leading-relaxed transition-all duration-700 ${
-                content.isVisible
-                  ? "opacity-100 translate-y-0"
-                  : "opacity-0 translate-y-8"
+                content.isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"
               }`}
             >
               {/* JSON-like intro */}
-              <div className="bg-card/50 border border-border rounded-lg p-4 font-mono text-sm">
+              <div className="bg-card/50 border border-border rounded-lg p-4 font-mono text-sm overflow-x-auto">
                 <p className="text-muted-foreground/50">{"{"}</p>
-                <p className="pl-4"><span className="text-primary">{'"name"'}</span>: <span className="text-green-400/80">{'"Anas Bin Rashid"'}</span>,</p>
-                <p className="pl-4"><span className="text-primary">{'"role"'}</span>: <span className="text-green-400/80">{'"Final-Year CS Student @ FAST NUCES"'}</span>,</p>
-                <p className="pl-4"><span className="text-primary">{'"focus"'}</span>: <span className="text-green-400/80">{'"AI/ML | Full-Stack"'}</span>,</p>
-                <p className="pl-4"><span className="text-primary">{'"available"'}</span>: <span className="text-yellow-400/80">true</span></p>
+                <p className="pl-4 whitespace-nowrap">
+                  <span className="text-primary">{'"name"'}</span>: <span className="text-green-400/80">{`"${profile.name}"`}</span>,
+                </p>
+                <p className="pl-4 whitespace-nowrap">
+                  <span className="text-primary">{'"role"'}</span>:{" "}
+                  <span className="text-green-400/80">{`"${profile.role} @ ${profile.company}"`}</span>,
+                </p>
+                <p className="pl-4 whitespace-nowrap">
+                  <span className="text-primary">{'"education"'}</span>:{" "}
+                  <span className="text-green-400/80">{'"BS Computer Science, FAST NUCES \'26"'}</span>,
+                </p>
+                <p className="pl-4 whitespace-nowrap">
+                  <span className="text-primary">{'"focus"'}</span>:{" "}
+                  <span className="text-green-400/80">{'["AI/ML", "Cloud & DevOps", "Full-Stack"]'}</span>,
+                </p>
+                <p className="pl-4 whitespace-nowrap">
+                  <span className="text-primary">{'"open_to_collaborate"'}</span>: <span className="text-yellow-400/80">true</span>
+                </p>
                 <p className="text-muted-foreground/50">{"}"}</p>
               </div>
 
               <p>
-                I am a Computer Science student at{" "}
-                <span className="text-primary font-semibold hover:underline decoration-primary/50 underline-offset-4 transition-all cursor-default">
-                  FAST NUCES, Islamabad
-                </span>
-                , with hands-on experience across software development, AI/ML,
-                and full-stack development. My passion lies in designing scalable, production-grade
-                software, optimizing performance, and applying advanced problem-solving to real-world challenges.
+                {"I'm a "}
+                <span className="text-primary font-semibold">{profile.role}</span> at{" "}
+                <span className="text-primary font-semibold">{profile.company}</span>, where I work on client projects
+                across multiple domains — supporting the full software lifecycle from requirements and development to
+                deployment, production support and DevOps, across backend, cloud and AI/ML initiatives.
               </p>
               <p>
-                Currently, I serve as an{" "}
-                <span className="text-primary font-semibold">
-                  Artificial Intelligence Teaching Assistant
-                </span>{" "}
-                and{" "}
-                <span className="text-primary font-semibold">
-                  Database Systems Lab Assistant
-                </span>
-                . Previously, I worked as an{" "}
-                <span className="text-primary font-semibold">
-                  Applied AI & Data Engineering Intern
-                </span>{" "}
-                at PTCL Group, where I built a production RAG pipeline for codebase analysis
-                with semantic search, confidence scoring, and session management.
+                I graduated in Computer Science from{" "}
+                <span className="text-primary font-semibold">FAST NUCES, Islamabad</span> in 2026 as a{" "}
+                <span className="text-primary font-semibold">Gold Medalist</span>, on the {"Rector's"} List for four
+                consecutive semesters. Along the way I spent three semesters as a Teaching &amp; Lab Assistant for
+                Artificial Intelligence, Software for Mobile Devices, Database Systems and Computer Networks, and
+                interned at <span className="text-primary font-semibold">PTCL Group</span>, building a production RAG
+                pipeline for codebase analysis.
+              </p>
+              <p>
+                My work spans generative AI and NLP (RAG, transformers, diffusion models), cloud-native DevOps (Docker,
+                Kubernetes, Terraform and ArgoCD on AWS) and high-performance computing (SIMD, OpenMP, MPI, pthreads). I
+                care about software that is scalable, secure and genuinely production-ready.
               </p>
 
               {/* import-style specialization list */}
@@ -98,91 +81,66 @@ export function About() {
                 {specializations.map((skill, i) => (
                   <p
                     key={skill}
-                    className={`pl-4 transition-all duration-500 hover:text-primary cursor-default ${
-                      content.isVisible
-                        ? "opacity-100 translate-x-0"
-                        : "opacity-0 -translate-x-4"
+                    className={`pl-4 transition-all duration-500 ${
+                      content.isVisible ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-4"
                     }`}
                     style={{ transitionDelay: `${600 + i * 100}ms` }}
                   >
-                    <span className="text-yellow-400/70">{skill}</span>{i < specializations.length - 1 ? "," : ""}
+                    <span className="text-yellow-400/70">{skill}</span>
+                    {i < specializations.length - 1 ? "," : ""}
                   </p>
                 ))}
-                <p className="text-muted-foreground/40">{"} from "}<span className="text-green-400/70">{'"@anas/skills"'}</span>{";"}</p>
+                <p className="text-muted-foreground/40">
+                  {"} from "}
+                  <span className="text-green-400/70">{'"@anas/skills"'}</span>
+                  {";"}
+                </p>
               </div>
             </div>
           </div>
 
           {/* Stat cards */}
           <div ref={cards.ref} className="space-y-6">
-            <div
-              className={`group bg-card border border-border rounded-lg p-6 transition-all duration-500 hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-1 ${
-                cards.visibleItems[0]
-                  ? "opacity-100 translate-y-0"
-                  : "opacity-0 translate-y-8"
-              }`}
-            >
+            <div className={`${cardBase} ${shown(0)}`}>
               <div className="flex items-center justify-between mb-3">
                 <Award className="w-8 h-8 text-primary group-hover:rotate-12 transition-transform duration-300" />
                 <span className="font-mono text-xs text-muted-foreground/40">achievement[0]</span>
               </div>
-              <h3 className="font-semibold text-foreground mb-1">
-                Gold Medalist
-              </h3>
+              <h3 className="font-semibold text-foreground mb-1">Gold Medalist</h3>
               <p className="text-muted-foreground text-sm">
-                {"Rector's List of Honors"}
+                {"Rector's List of Honors × 4"}
                 <br />
-                Fall 2024, Spring 2025, Fall 2025
+                Fall 2024 – Spring 2026
               </p>
             </div>
 
-            <div
-              ref={cgpa.ref}
-              className={`group bg-card border border-border rounded-lg p-6 transition-all duration-500 hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-1 ${
-                cards.visibleItems[1]
-                  ? "opacity-100 translate-y-0"
-                  : "opacity-0 translate-y-8"
-              }`}
-            >
+            <div ref={cgpa.ref} className={`${cardBase} ${shown(1)}`}>
               <div className="flex items-center justify-between mb-3">
                 <GraduationCap className="w-8 h-8 text-primary group-hover:rotate-12 transition-transform duration-300" />
                 <span className="font-mono text-xs text-muted-foreground/40">stats.cgpa</span>
               </div>
               <h3 className="font-semibold text-foreground mb-1 font-mono">
-                CGPA{" "}
-                <span className="text-primary text-xl">
-                  {(cgpa.count / 100).toFixed(2)}
-                </span>
+                CGPA <span className="text-primary text-xl">{cgpa.count.toFixed(2)}</span>
               </h3>
               <p className="text-muted-foreground text-sm">
                 BS Computer Science
                 <br />
-                FAST NUCES
+                FAST NUCES · Class of 2026
               </p>
             </div>
 
-            <div
-              ref={projectCount.ref}
-              className={`group bg-card border border-border rounded-lg p-6 transition-all duration-500 hover:border-primary/50 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-1 ${
-                cards.visibleItems[2]
-                  ? "opacity-100 translate-y-0"
-                  : "opacity-0 translate-y-8"
-              }`}
-            >
+            <div ref={repoCount.ref} className={`${cardBase} ${shown(2)}`}>
               <div className="flex items-center justify-between mb-3">
                 <Code2 className="w-8 h-8 text-primary group-hover:rotate-12 transition-transform duration-300" />
                 <span className="font-mono text-xs text-muted-foreground/40">repos.length</span>
               </div>
               <h3 className="font-semibold text-foreground mb-1">
-                <span className="text-primary text-xl font-mono">
-                  {projectCount.count}+
-                </span>{" "}
-                Projects
+                <span className="text-primary text-xl font-mono">{Math.floor(repoCount.count)}+</span> Public Repositories
               </h3>
               <p className="text-muted-foreground text-sm">
-                From Generative AI
+                From generative AI and GitOps
                 <br />
-                to Full-Stack Systems
+                to compilers and x86 assembly
               </p>
             </div>
           </div>
